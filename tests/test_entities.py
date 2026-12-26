@@ -715,3 +715,32 @@ class TestFaultSnapshotMigration:
         _neutralise_write(ent2)
         ent2._handle_coordinator_update()
         assert ent2._attr_is_on is False
+
+
+class TestSocAvailableWithoutData:
+    """HA writes the first state right after adding the entity, possibly
+    before the first poll. ``available`` must answer False there: since
+    HA 2026.12 an exception at this point removes the entity until restart."""
+
+    @staticmethod
+    def _soc(monkeypatch, coordinator_data):
+        monkeypatch.setattr(des, "async_track_state_change_event", lambda *a, **k: None)
+        coord = _Coord({})
+        coord.data = coordinator_data
+        return _neutralise_write(
+            des.DirectBatteryStateOfChargeSensor(_Dev(), coord, None)
+        )
+
+    def test_no_poll_yet(self, monkeypatch):
+        assert self._soc(monkeypatch, None).available is False
+
+    def test_inverter_missing_from_data(self, monkeypatch):
+        assert self._soc(monkeypatch, {}).available is False
+
+    def test_available_once_data_and_capacity_are_known(self, monkeypatch):
+        ent = self._soc(
+            monkeypatch, {"easun_4200": {"qpiri": {"bulk_charging_voltage": "56.4"}}}
+        )
+        ent._restored = True
+        ent._estimator.capacity_ah = 100.0
+        assert ent.available is True

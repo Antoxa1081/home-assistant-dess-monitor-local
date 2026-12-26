@@ -541,6 +541,10 @@ class DirectBatteryStateOfChargeSensor(RestoreSensor, DirectTypedSensorBase):
         # Доступен только если восстановлен и емкость задана положительно.
         # Допустимый порог snap-to-100% есть либо от инвертора (bulk), либо
         # от пользовательского override — нужно хоть что-то одно.
+        # Без данных координатора чтение bulk-напряжения падает, а HA с 2026.12
+        # после ошибки при добавлении удаляет сенсор до следующего запуска.
+        if not super().available:
+            return False
         sync_voltage = self.get_full_charge_sync_voltage()
         capacity = self._estimator.capacity_ah
         return super().available and self._restored and (
